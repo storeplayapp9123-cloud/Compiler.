@@ -1,13 +1,16 @@
 package com.aalamstudio.compiler;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -53,6 +56,17 @@ public class MainActivity extends Activity {
     private volatile GamePrep.Info gameInfo;   // null = normal app, nahi to game
     private File readyApk;
 
+    /** Screen ki width hamesha 1280dp (desktop jaisa). */
+    @Override
+    protected void attachBaseContext(Context base) {
+        DisplayMetrics dm = base.getResources().getDisplayMetrics();
+        int longSide = Math.max(dm.widthPixels, dm.heightPixels);
+        Configuration c = new Configuration(base.getResources().getConfiguration());
+        c.densityDpi = Math.round(longSide * 160f / 1280f);
+        c.fontScale = 1f;
+        super.attachBaseContext(base.createConfigurationContext(c));
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -67,54 +81,57 @@ public class MainActivity extends Activity {
         }
 
         NativeBridge.init(this);
+        buildUi(user);
 
+        // Rotate hone par dobara verify na chale
+        if (savedInstanceState == null) {
+            handleIncoming();
+        }
+    }
+
+    // ---------- UI ----------
+
+    private void buildUi(FirebaseUser user) {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
-        root.setPadding(dp(20), dp(12), dp(20), dp(12));
+        root.setBackgroundColor(Color.parseColor("#0E0E0E"));
+
+        // Top bar
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(16), 0, dp(16), 0);
+        bar.setBackgroundColor(Color.parseColor("#171717"));
 
         TextView title = new TextView(this);
         title.setText("AALAM COMPILER");
         title.setTextColor(GOLD);
-        title.setTextSize(24);
+        title.setTextSize(20);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        root.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("Code to Compile");
-        sub.setTextColor(Color.LTGRAY);
-        root.addView(sub);
+        bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
 
         TextView who = new TextView(this);
         who.setText((user.getEmail() == null ? "" : user.getEmail()) + "   |   Sign out");
-        who.setTextColor(Color.GRAY);
-        who.setPadding(0, dp(4), 0, dp(8));
+        who.setTextColor(Color.LTGRAY);
+        who.setPadding(dp(12), dp(14), 0, dp(14));
         who.setOnClickListener(v -> signOut());
-        root.addView(who);
+        bar.addView(who);
+        root.addView(bar, new LinearLayout.LayoutParams(-1, dp(52)));
 
-        // Verify status
+        LinearLayout body = new LinearLayout(this);
+        root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Left panel: status, APK card, START
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setPadding(dp(16), dp(16), dp(16), dp(16));
+        side.setBackgroundColor(Color.parseColor("#141414"));
+        body.addView(side, new LinearLayout.LayoutParams(dp(320), -1));
+
         verifyView = new TextView(this);
         verifyView.setText("Aalam Studio me Build APK dabao. Project yaha verify hoga.");
         verifyView.setTextColor(Color.LTGRAY);
-        verifyView.setBackgroundColor(Color.parseColor("#151515"));
-        verifyView.setPadding(dp(12), dp(10), dp(12), dp(10));
-        root.addView(verifyView, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        // Log
-        ScrollView scroll = new ScrollView(this);
-        logView = new TextView(this);
-        logView.setTextColor(Color.WHITE);
-        logView.setTypeface(Typeface.MONOSPACE);
-        logView.setPadding(0, dp(8), 0, dp(8));
-        scroll.addView(logView);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        // Bottom-right: APK card (upar) + START (niche)
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.VERTICAL);
-        bottom.setGravity(Gravity.END);
+        verifyView.setTextSize(15);
+        side.addView(verifyView, new LinearLayout.LayoutParams(-1, 0, 1f));
 
         apkCard = new TextView(this);
         apkCard.setTextColor(Color.BLACK);
@@ -126,10 +143,9 @@ public class MainActivity extends Activity {
             saveApkAs();
             return true;
         });
-        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(
-                dp(300), LinearLayout.LayoutParams.WRAP_CONTENT);
-        cardLp.bottomMargin = dp(8);
-        bottom.addView(apkCard, cardLp);
+        LinearLayout.LayoutParams cardLp = new LinearLayout.LayoutParams(-1, -2);
+        cardLp.bottomMargin = dp(12);
+        side.addView(apkCard, cardLp);
 
         startBtn = new Button(this);
         startBtn.setText("START");
@@ -137,18 +153,20 @@ public class MainActivity extends Activity {
         startBtn.setBackgroundColor(GOLD);
         startBtn.setOnClickListener(v -> startBuild());
         setStartEnabled(false);
-        bottom.addView(startBtn, new LinearLayout.LayoutParams(
-                dp(160), LinearLayout.LayoutParams.WRAP_CONTENT));
+        side.addView(startBtn, new LinearLayout.LayoutParams(-1, dp(52)));
 
-        root.addView(bottom, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        // Right: build log
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.BLACK);
+        logView = new TextView(this);
+        logView.setTextColor(Color.WHITE);
+        logView.setTypeface(Typeface.MONOSPACE);
+        logView.setTextIsSelectable(true);
+        logView.setPadding(dp(16), dp(16), dp(16), dp(16));
+        scroll.addView(logView);
+        body.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1f));
 
         setContentView(root);
-
-        // Rotate hone par dobara verify na chale
-        if (savedInstanceState == null) {
-            handleIncoming();
-        }
     }
 
     @Override
