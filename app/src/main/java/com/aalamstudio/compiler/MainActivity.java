@@ -279,7 +279,7 @@ public class MainActivity extends Activity {
                     verifyFail("AndroidManifest.xml nahi mila (Android app project chahiye)");
                     return;
                 }
-                if (!hasSource(work, 8)) {
+                if (!hasSource(work, 30)) {
                     verifyFail("Java/Kotlin source file nahi mili");
                     return;
                 }
