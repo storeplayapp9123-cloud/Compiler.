@@ -1,0 +1,34 @@
+name: Download Files
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  download:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download
+        run: |
+          set -e
+          while read -r url dest || [ -n "$url" ]; do
+            dest="${dest%$'\r'}"
+            case "$url" in ""|\#*|$'\r') continue ;; esac
+            mkdir -p "$(dirname "$dest")"
+            curl -fL --retry 3 -o "$dest" "$url"
+            if [ "$(stat -c%s "$dest")" -gt 100000000 ]; then
+              echo "$dest 100 MB se badi hai"; exit 1
+            fi
+            git add -f "$dest"
+          done < downloads.txt
+
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --cached --quiet || git commit -m "Add downloaded files"
+          git push
