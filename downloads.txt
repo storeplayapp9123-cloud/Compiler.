@@ -1,0 +1,2 @@
+https://repo1.maven.org/maven2/org/eclipse/jdt/ecj/3.26.0/ecj-3.26.0.jar app/libs/ecj.jar
+https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/1.9.24/kotlin-stdlib-1.9.24.jar app/src/main/assets/kotlin-stdlib.jar
