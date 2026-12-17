@@ -24,13 +24,15 @@ public class EcjRunner {
             }
 
             File src = new File(projectDir, "src");
+            File gen = new File(projectDir, "build/gen");
             File out = new File(projectDir, "build/classes");
             out.mkdirs();
 
             List<String> javaFiles = new ArrayList<>();
             collect(src, javaFiles);
-            collect(new File(projectDir, "build/gen"), javaFiles);
-            if (javaFiles.isEmpty()) return "ERROR: no .java files in src/";
+            collect(gen, javaFiles);
+            boolean kotlin = KotlinRunner.hasKotlin(src);
+            if (javaFiles.isEmpty() && !kotlin) return "ERROR: no source files in src/";
 
             List<String> args = new ArrayList<>();
             args.add("-source"); args.add("1.8");
@@ -58,6 +60,18 @@ public class EcjRunner {
             for (File j : androidx) {
                 if (cp.length() > 0) cp.append(File.pathSeparator);
                 cp.append(j.getAbsolutePath());
+            }
+
+            // Kotlin pehle compile hoga
+            if (kotlin) {
+                String k = KotlinRunner.compile(ctx, src, gen, out,
+                        androidJar.getAbsolutePath() + File.pathSeparator + cp);
+                if (!k.startsWith("OK")) return k;
+                if (javaFiles.isEmpty()) {
+                    return "OK: " + countClasses(out) + " class files (Kotlin)";
+                }
+                if (cp.length() > 0) cp.append(File.pathSeparator);
+                cp.append(out.getAbsolutePath());
             }
 
             if (cp.length() > 0) { args.add("-classpath"); args.add(cp.toString()); }
