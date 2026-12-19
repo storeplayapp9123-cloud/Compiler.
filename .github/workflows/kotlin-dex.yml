@@ -13,7 +13,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Dex patched compiler
+      - name: Dex patched compiler with its dependencies
         run: |
           set -e
           SDK=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
@@ -23,12 +23,16 @@ jobs:
           W=$PWD/_work
           rm -rf $W; mkdir -p $W/dex $W/res
 
-          $D8 --release --min-api 26 --lib "$LIB" \
-            --classpath $T/kotlin-stdlib.jar --classpath $T/trove4j.jar \
-            --output $W/dex $T/kotlin-compiler.jar
+          # compiler + uski saari dependencies ek saath dex
+          $D8 --release --min-api 26 --lib "$LIB" --output $W/dex \
+            $T/kotlin-compiler.jar $T/kotlin-stdlib.jar $T/kotlin-reflect.jar \
+            $T/kotlin-script-runtime.jar $T/trove4j.jar
 
-          # resources (META-INF/services, .xml etc.) bhi chahiye, .class chhod kar
-          unzip -q $T/kotlin-compiler.jar -d $W/res -x '*.class'
+          # resources (META-INF/extensions, services, .kotlin_builtins etc.)
+          unzip -q  $T/kotlin-compiler.jar -d $W/res -x '*.class'
+          for J in kotlin-stdlib kotlin-reflect kotlin-script-runtime trove4j; do
+            unzip -qn $T/$J.jar -d $W/res -x '*.class' || true
+          done
           cp $W/dex/*.dex $W/res/
 
           OUT=$PWD/app/src/main/assets/kotlin/kotlin-compiler.jar
@@ -42,5 +46,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add app/src/main/assets/kotlin/kotlin-compiler.jar
-          git commit -m "Dex patched kotlin-compiler" || echo "nothing"
+          git commit -m "Dex kotlin-compiler with stdlib" || echo "nothing"
           git push
