@@ -1,0 +1,106 @@
+name: Patch Kotlin compiler
+on: workflow_dispatch
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Patch ConcurrentLongObjectHashMap
+        run: |
+          set -e
+          JAR=$PWD/toolchain/kotlin/kotlin-compiler.jar
+          W=$PWD/_work
+          P=org/jetbrains/kotlin/com/intellij/util/containers
+          rm -rf $W
+          mkdir -p $W/stub/$P $W/src/$P $W/cls $W/jar $W/out
+
+          if unzip -l "$JAR" | grep -q PATCHED_CLHM; then
+            echo "Already patched"; exit 0
+          fi
+
+          # Empty stub interface (sirf compile ke liye, jar me nahi jayega)
+          cat > $W/stub/$P/ConcurrentLongObjectMap.java <<'EOF'
+          package org.jetbrains.kotlin.com.intellij.util.containers;
+          public interface ConcurrentLongObjectMap<V> {}
+          EOF
+
+          cat > $W/src/$P/ConcurrentLongObjectHashMap.java <<'EOF'
+          package org.jetbrains.kotlin.com.intellij.util.containers;
+
+          import java.util.Collection;
+          import java.util.Enumeration;
+          import java.util.concurrent.ConcurrentHashMap;
+          import java.util.function.LongFunction;
+
+          public class ConcurrentLongObjectHashMap<V> implements ConcurrentLongObjectMap<V> {
+              private final ConcurrentHashMap<Long, V> map;
+
+              public ConcurrentLongObjectHashMap() { map = new ConcurrentHashMap<>(); }
+              public ConcurrentLongObjectHashMap(int initialCapacity) { map = new ConcurrentHashMap<>(initialCapacity); }
+
+              public V get(long key) { return map.get(key); }
+              public V put(long key, V value) { return map.put(key, value); }
+              public V remove(long key) { return map.remove(key); }
+              public boolean remove(long key, V value) { return map.remove(key, value); }
+              public V putIfAbsent(long key, V value) { return map.putIfAbsent(key, value); }
+              public boolean replace(long key, V oldValue, V newValue) { return map.replace(key, oldValue, newValue); }
+              public V replace(long key, V value) { return map.replace(key, value); }
+              public V cacheOrGet(long key, V defaultValue) {
+                  V prev = map.putIfAbsent(key, defaultValue);
+                  return prev != null ? prev : defaultValue;
+              }
+              public V computeIfAbsent(long key, LongFunction<? extends V> f) {
+                  return map.computeIfAbsent(key, k -> f.apply(k));
+              }
+              public boolean containsKey(long key) { return map.containsKey(key); }
+              public boolean containsValue(V value) { return map.containsValue(value); }
+              public int size() { return map.size(); }
+              public boolean isEmpty() { return map.isEmpty(); }
+              public void clear() { map.clear(); }
+              public Collection<V> values() { return map.values(); }
+              public Enumeration<V> elements() { return map.elements(); }
+          }
+          EOF
+
+          javac --release 8 -nowarn -d $W/cls $W/stub/$P/*.java $W/src/$P/*.java
+          rm -f $W/cls/$P/ConcurrentLongObjectMap.class
+
+          unzip -q "$JAR" -d $W/jar
+
+          if [ -f $W/jar/classes.dex ]; then
+            echo "DEX mode"
+            D8=$(ls ${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/*/d8 | sort -V | tail -1)
+            LIBJAR=$(ls ${ANDROID_SDK_ROOT:-$ANDROID_HOME}/platforms/android-*/android.jar | sort -V | tail -1)
+            # Purani dex files ko ek number aage shift karo, patched dex pehli banegi
+            N=$(ls $W/jar/classes*.dex | wc -l)
+            for ((i=N; i>=2; i--)); do mv $W/jar/classes$i.dex $W/jar/classes$((i+1)).dex; done
+            mv $W/jar/classes.dex $W/jar/classes2.dex
+            $D8 --release --min-api 26 --lib "$LIBJAR" --output $W/out $(find $W/cls -name '*.class')
+            cp $W/out/classes.dex $W/jar/classes.dex
+          else
+            echo "JAR mode"
+            rm -f $W/jar/$P/ConcurrentLongObjectHashMap*.class
+            cp -r $W/cls/* $W/jar/
+          fi
+
+          touch $W/jar/PATCHED_CLHM
+          rm -f "$JAR"
+          (cd $W/jar && zip -qr "$JAR" .)
+          ls -l "$JAR"
+
+      - name: Commit
+        run: |
+          rm -rf _work
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add toolchain/kotlin/kotlin-compiler.jar
+          git commit -m "Patch kotlin-compiler: ConcurrentLongObjectHashMap for Android" || echo "nothing"
+          git push
