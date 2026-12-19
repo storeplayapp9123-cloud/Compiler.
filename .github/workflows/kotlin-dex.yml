@@ -13,7 +13,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Dex patched compiler with its dependencies
+      - name: Dex patched compiler with dependencies
         run: |
           set -e
           SDK=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
@@ -21,17 +21,37 @@ jobs:
           LIB=$(ls $SDK/platforms/android-*/android.jar | sort -V | tail -1)
           T=$PWD/toolchain/kotlin
           W=$PWD/_work
-          rm -rf $W; mkdir -p $W/dex $W/res
+          rm -rf $W; mkdir -p $W/dex $W/res $W/extra
 
-          # compiler + uski saari dependencies ek saath dex
+          has() { # $1 = class path pattern
+            for J in $T/*.jar; do
+              unzip -l "$J" 2>/dev/null | grep -q "$1" && return 0
+            done
+            return 1
+          }
+          M=https://repo1.maven.org/maven2
+          EXTRA=""
+          if ! has 'javax/xml/stream/XMLStreamException'; then
+            curl -fsSL -o $W/extra/stax-api.jar $M/javax/xml/stream/stax-api/1.0-2/stax-api-1.0-2.jar
+            EXTRA="$EXTRA $W/extra/stax-api.jar"
+          fi
+          if ! has 'org/codehaus/stax2/XMLStreamReader2'; then
+            curl -fsSL -o $W/extra/stax2-api.jar $M/org/codehaus/woodstox/stax2-api/4.2.1/stax2-api-4.2.1.jar
+            EXTRA="$EXTRA $W/extra/stax2-api.jar"
+          fi
+          if ! has 'aalto/stax/InputFactoryImpl'; then
+            curl -fsSL -o $W/extra/aalto-xml.jar $M/com/fasterxml/aalto-xml/1.3.2/aalto-xml-1.3.2.jar
+            EXTRA="$EXTRA $W/extra/aalto-xml.jar"
+          fi
+          echo "Extra jars: $EXTRA"
+
           $D8 --release --min-api 26 --lib "$LIB" --output $W/dex \
             $T/kotlin-compiler.jar $T/kotlin-stdlib.jar $T/kotlin-reflect.jar \
-            $T/kotlin-script-runtime.jar $T/trove4j.jar
+            $T/kotlin-script-runtime.jar $T/trove4j.jar $EXTRA
 
-          # resources (META-INF/extensions, services, .kotlin_builtins etc.)
           unzip -q  $T/kotlin-compiler.jar -d $W/res -x '*.class'
-          for J in kotlin-stdlib kotlin-reflect kotlin-script-runtime trove4j; do
-            unzip -qn $T/$J.jar -d $W/res -x '*.class' || true
+          for J in $T/kotlin-stdlib.jar $T/kotlin-reflect.jar $T/kotlin-script-runtime.jar $T/trove4j.jar $EXTRA; do
+            unzip -qn "$J" -d $W/res -x '*.class' || true
           done
           cp $W/dex/*.dex $W/res/
 
@@ -46,5 +66,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add app/src/main/assets/kotlin/kotlin-compiler.jar
-          git commit -m "Dex kotlin-compiler with stdlib" || echo "nothing"
+          git commit -m "Dex kotlin-compiler with StAX" || echo "nothing"
           git push
