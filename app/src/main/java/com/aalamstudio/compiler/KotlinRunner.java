@@ -19,15 +19,32 @@ public class KotlinRunner {
 
     public static String compile(Context ctx, File src, File gen, File out, String cp) {
         try {
-            File jar = asset(ctx, "kotlin-compiler.jar");
-            File stdlib = asset(ctx, "kotlin-stdlib.jar");
+            // kotlin-home/lib banao (PathUtil error ka fix)
+            File home = new File(ctx.getCodeCacheDir(), "kotlin-home");
+            File lib = new File(home, "lib");
+            lib.mkdirs();
+
+            File jar = asset(ctx, "kotlin-compiler.jar", new File(ctx.getCodeCacheDir(), "kotlin-compiler.jar"));
+            File stdlib = asset(ctx, "kotlin-stdlib.jar", new File(lib, "kotlin-stdlib.jar"));
+            // Compiler sirf in files ke exist hone ka check karta hai
+            new File(lib, "kotlin-reflect.jar").createNewFile();
+            new File(lib, "kotlin-script-runtime.jar").createNewFile();
+
+            out.mkdirs();
 
             List<String> a = new ArrayList<>();
             a.add(src.getAbsolutePath());
             if (gen.isDirectory()) a.add(gen.getAbsolutePath());
-            Collections.addAll(a, "-d", out.getAbsolutePath(),
+            Collections.addAll(a,
+                    "-kotlin-home", home.getAbsolutePath(),
+                    "-d", out.getAbsolutePath(),
                     "-classpath", cp + File.pathSeparator + stdlib.getAbsolutePath(),
-                    "-no-jdk", "-no-stdlib", "-no-reflect", "-jvm-target", "1.8");
+                    "-no-jdk", "-no-stdlib", "-no-reflect",
+                    "-jvm-target", "1.8");
+
+            System.setProperty("java.awt.headless", "true");
+            System.setProperty("idea.io.use.nio2", "true");
+            System.setProperty("kotlin.environment.keepalive", "true");
 
             ClassLoader loader = new DexClassLoader(jar.getAbsolutePath(),
                     ctx.getCodeCacheDir().getAbsolutePath(), null,
@@ -37,35 +54,43 @@ public class KotlinRunner {
             Method exec = c.getMethod("exec", PrintStream.class, String[].class);
 
             ByteArrayOutputStream log = new ByteArrayOutputStream();
+            PrintStream ps = new PrintStream(log, true, "UTF-8");
             String[] result = new String[1];
+
             Thread t = new Thread(null, () -> {
                 try {
-                    result[0] = String.valueOf(exec.invoke(compiler,
-                            new PrintStream(log), a.toArray(new String[0])));
+                    result[0] = String.valueOf(exec.invoke(compiler, ps, (Object) a.toArray(new String[0])));
                 } catch (Throwable e) {
                     Throwable r = e.getCause() != null ? e.getCause() : e;
-                    result[0] = r.toString();
+                    StringWriter sw = new StringWriter();
+                    r.printStackTrace(new PrintWriter(sw));
+                    result[0] = sw.toString();
                 }
             }, "kotlinc", 64L * 1024 * 1024);
             t.start();
             t.join();
+            ps.flush();
 
-            return "OK".equals(result[0]) ? "OK" : "ERROR: Kotlin: " + result[0] + "\n" + log;
+            return "OK".equals(result[0])
+                    ? "OK"
+                    : "ERROR: Kotlin: " + result[0] + "\n" + log.toString("UTF-8");
         } catch (Throwable e) {
-            return "ERROR: Kotlin: " + e;
+            StringWriter sw = new StringWriter();
+            e.printStackTrace(new PrintWriter(sw));
+            return "ERROR: Kotlin: " + sw;
         }
     }
 
-    private static File asset(Context ctx, String name) throws IOException {
-        File f = new File(ctx.getCodeCacheDir(), name);
-        if (f.exists()) f.delete();
+    private static File asset(Context ctx, String name, File dest) throws IOException {
+        if (dest.exists()) dest.delete();
+        dest.getParentFile().mkdirs();
         try (InputStream in = ctx.getAssets().open("kotlin/" + name);
-             OutputStream o = new FileOutputStream(f)) {
+             OutputStream o = new FileOutputStream(dest)) {
             byte[] buf = new byte[65536];
             int r;
             while ((r = in.read(buf)) > 0) o.write(buf, 0, r);
         }
-        f.setReadOnly(); // Android 14 ke liye zaroori
-        return f;
+        dest.setReadOnly(); // Android 14 ke liye zaroori
+        return dest;
     }
 }
