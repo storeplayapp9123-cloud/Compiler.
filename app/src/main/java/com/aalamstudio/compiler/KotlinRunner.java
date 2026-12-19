@@ -19,14 +19,15 @@ public class KotlinRunner {
 
     public static String compile(Context ctx, File src, File gen, File out, String cp) {
         try {
-            // kotlin-home/lib banao (PathUtil error ka fix)
+            // kotlin-home/lib (PathUtil check ke liye)
             File home = new File(ctx.getCodeCacheDir(), "kotlin-home");
             File lib = new File(home, "lib");
             lib.mkdirs();
 
-            File jar = asset(ctx, "kotlin-compiler.jar", new File(ctx.getCodeCacheDir(), "kotlin-compiler.jar"));
-            File stdlib = asset(ctx, "kotlin-stdlib.jar", new File(lib, "kotlin-stdlib.jar"));
-            // Compiler sirf in files ke exist hone ka check karta hai
+            File jar = asset(ctx, "kotlin-compiler.jar",
+                    new File(ctx.getCodeCacheDir(), "kotlin-compiler.jar"));
+            File stdlib = asset(ctx, "kotlin-stdlib.jar",
+                    new File(lib, "kotlin-stdlib.jar"));
             new File(lib, "kotlin-reflect.jar").createNewFile();
             new File(lib, "kotlin-script-runtime.jar").createNewFile();
 
@@ -37,6 +38,7 @@ public class KotlinRunner {
             if (gen.isDirectory()) a.add(gen.getAbsolutePath());
             Collections.addAll(a,
                     "-kotlin-home", home.getAbsolutePath(),
+                    "-Xintellij-plugin-root=" + jar.getAbsolutePath(),
                     "-d", out.getAbsolutePath(),
                     "-classpath", cp + File.pathSeparator + stdlib.getAbsolutePath(),
                     "-no-jdk", "-no-stdlib", "-no-reflect",
@@ -59,7 +61,8 @@ public class KotlinRunner {
 
             Thread t = new Thread(null, () -> {
                 try {
-                    result[0] = String.valueOf(exec.invoke(compiler, ps, (Object) a.toArray(new String[0])));
+                    result[0] = String.valueOf(
+                            exec.invoke(compiler, ps, (Object) a.toArray(new String[0])));
                 } catch (Throwable e) {
                     Throwable r = e.getCause() != null ? e.getCause() : e;
                     StringWriter sw = new StringWriter();
@@ -82,7 +85,10 @@ public class KotlinRunner {
     }
 
     private static File asset(Context ctx, String name, File dest) throws IOException {
-        if (dest.exists()) dest.delete();
+        if (dest.exists()) {
+            dest.setWritable(true);
+            dest.delete();
+        }
         dest.getParentFile().mkdirs();
         try (InputStream in = ctx.getAssets().open("kotlin/" + name);
              OutputStream o = new FileOutputStream(dest)) {
