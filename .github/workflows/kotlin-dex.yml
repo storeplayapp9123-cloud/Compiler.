@@ -1,24 +1,46 @@
-name: Kotlin Dex
+name: Dex Kotlin compiler
 on: workflow_dispatch
 permissions:
   contents: write
+
 jobs:
   dex:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Dex patched compiler
+        run: |
           set -e
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/d8 -JXmx4g --min-api 26 --lib $ANDROID_HOME/platforms/android-34/android.jar --output /tmp/k.zip toolchain/kotlin/*.jar
-          mkdir /tmp/res
-          for j in toolchain/kotlin/*.jar; do unzip -qo $j -d /tmp/res -x '*.class' 'META-INF/MANIFEST.MF' || true; done
-          (cd /tmp/res && zip -qr /tmp/k.zip .)
-          mkdir -p app/src/main/assets/kotlin
-          cp /tmp/k.zip app/src/main/assets/kotlin/kotlin-compiler.jar
-          cp toolchain/kotlin/kotlin-stdlib.jar app/src/main/assets/kotlin/
-          git config user.name github-actions
-          git config user.email actions@github.com
-          git add -f app/src/main/assets/kotlin
-          git commit -m "Add Kotlin dex"
+          SDK=${ANDROID_SDK_ROOT:-$ANDROID_HOME}
+          D8=$(ls $SDK/build-tools/*/d8 | sort -V | tail -1)
+          LIB=$(ls $SDK/platforms/android-*/android.jar | sort -V | tail -1)
+          T=$PWD/toolchain/kotlin
+          W=$PWD/_work
+          rm -rf $W; mkdir -p $W/dex $W/res
+
+          $D8 --release --min-api 26 --lib "$LIB" \
+            --classpath $T/kotlin-stdlib.jar --classpath $T/trove4j.jar \
+            --output $W/dex $T/kotlin-compiler.jar
+
+          # resources (META-INF/services, .xml etc.) bhi chahiye, .class chhod kar
+          unzip -q $T/kotlin-compiler.jar -d $W/res -x '*.class'
+          cp $W/dex/*.dex $W/res/
+
+          OUT=$PWD/app/src/main/assets/kotlin/kotlin-compiler.jar
+          rm -f "$OUT"
+          (cd $W/res && zip -qr "$OUT" .)
+          ls -l "$OUT"
+
+      - name: Commit
+        run: |
+          rm -rf _work
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/kotlin/kotlin-compiler.jar
+          git commit -m "Dex patched kotlin-compiler" || echo "nothing"
           git push
