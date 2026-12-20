@@ -31,6 +31,7 @@ jobs:
           }
           M=https://repo1.maven.org/maven2
           EXTRA=""
+
           if ! has 'javax/xml/stream/XMLStreamException'; then
             curl -fsSL -o $W/extra/stax-api.jar $M/javax/xml/stream/stax-api/1.0-2/stax-api-1.0-2.jar
             EXTRA="$EXTRA $W/extra/stax-api.jar"
@@ -42,6 +43,10 @@ jobs:
           if ! has 'aalto/stax/InputFactoryImpl'; then
             curl -fsSL -o $W/extra/aalto-xml.jar $M/com/fasterxml/aalto-xml/1.3.2/aalto-xml-1.3.2.jar
             EXTRA="$EXTRA $W/extra/aalto-xml.jar"
+          fi
+          if ! has 'kotlinx/coroutines/Job'; then
+            curl -fsSL -o $W/extra/coroutines.jar $M/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.7.3/kotlinx-coroutines-core-jvm-1.7.3.jar
+            EXTRA="$EXTRA $W/extra/coroutines.jar"
           fi
 
           # Android me na hone wali Swing classes ke khali stubs
@@ -78,5 +83,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add app/src/main/assets/kotlin/kotlin-compiler.jar
-          git commit -m "Dex kotlin-compiler with stubs" || echo "nothing"
+          git commit -m "Dex kotlin-compiler with deps and stubs" || echo "nothing"
           git push
