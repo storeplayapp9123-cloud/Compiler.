@@ -19,7 +19,7 @@ public class EcjRunner {
     public static String compile(Context ctx, String projectDir) {
         try {
             File androidJar = new File(ctx.getFilesDir(), "android.jar");
-            if (!androidJar.exists() || androidJar.length() == 0) {
+            if (!androidJar.exists() || androidJar.length() < 1024 * 1024) {
                 copyAsset(ctx, "android.jar", androidJar);
             }
 
@@ -64,8 +64,9 @@ public class EcjRunner {
 
             // Kotlin pehle compile hoga
             if (kotlin) {
-                String k = KotlinRunner.compile(ctx, src, gen, out,
-                        androidJar.getAbsolutePath() + File.pathSeparator + cp);
+                String kcp = androidJar.getAbsolutePath()
+                        + (cp.length() > 0 ? File.pathSeparator + cp : "");
+                String k = KotlinRunner.compile(ctx, src, gen, out, kcp);
                 if (!k.startsWith("OK")) return k;
                 if (javaFiles.isEmpty()) {
                     return "OK: " + countClasses(out) + " class files (Kotlin)";
