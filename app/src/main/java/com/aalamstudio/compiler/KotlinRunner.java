@@ -34,7 +34,7 @@ public class KotlinRunner {
 
             out.mkdirs();
 
-            // Classpath saaf karo: khali aur duplicate entries hatao, sirf jo files exist karti hain
+            // Classpath saaf karo: khali, duplicate aur missing entries hatao
             LinkedHashSet<String> cpSet = new LinkedHashSet<>();
             for (String p : cp.split(File.pathSeparator)) {
                 if (!p.trim().isEmpty() && new File(p).exists()) cpSet.add(p);
@@ -42,11 +42,12 @@ public class KotlinRunner {
             cpSet.add(stdlib.getAbsolutePath());
             String cleanCp = String.join(File.pathSeparator, cpSet);
 
-            // Diagnostic: kisi jar mein java/lang/Object.class hai ya nahi
+            // Debug: kisi jar mein java/lang/Object.class hai ya nahi
             boolean hasObject = false;
             for (String p : cpSet) {
                 File f = new File(p);
-                diag.append("\n  ").append(f.getName()).append(" (").append(f.length()).append(" bytes)");
+                diag.append("\n  ").append(f.getName())
+                        .append(" (").append(f.length()).append(" bytes)");
                 if (p.endsWith(".jar")) {
                     try (ZipFile z = new ZipFile(f)) {
                         if (z.getEntry("java/lang/Object.class") != null) {
@@ -73,7 +74,6 @@ public class KotlinRunner {
                     "-Xextended-compiler-checks");
 
             System.setProperty("java.awt.headless", "true");
-            System.setProperty("idea.io.use.nio2", "true");
             System.setProperty("kotlin.environment.keepalive", "true");
 
             ClassLoader loader = new DexClassLoader(jar.getAbsolutePath(),
