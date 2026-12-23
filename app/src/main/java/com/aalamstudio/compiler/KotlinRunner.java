@@ -18,8 +18,9 @@ public class KotlinRunner {
         return false;
     }
 
-    public static String compile(Context ctx, File src, File gen, File out, String cp) {
+    public static String compile(Context ctx, File src, File out, String cp) {
         StringBuilder diag = new StringBuilder();
+        diag.append("BUILD v2\n");
         try {
             File home = new File(ctx.getCodeCacheDir(), "kotlin-home");
             File lib = new File(home, "lib");
@@ -34,7 +35,6 @@ public class KotlinRunner {
 
             out.mkdirs();
 
-            // Classpath saaf karo: khali, duplicate aur missing entries hatao
             LinkedHashSet<String> cpSet = new LinkedHashSet<>();
             for (String p : cp.split(File.pathSeparator)) {
                 if (!p.trim().isEmpty() && new File(p).exists()) cpSet.add(p);
@@ -42,11 +42,12 @@ public class KotlinRunner {
             cpSet.add(stdlib.getAbsolutePath());
             String cleanCp = String.join(File.pathSeparator, cpSet);
 
-            // Debug: kisi jar mein java/lang/Object.class hai ya nahi
             boolean hasObject = false;
             for (String p : cpSet) {
                 File f = new File(p);
-                diag.append("\n  ").append(f.getName())
+                String label = f.getParentFile() != null
+                        ? f.getParentFile().getName() + "/" + f.getName() : f.getName();
+                diag.append("\n  ").append(label)
                         .append(" (").append(f.length()).append(" bytes)");
                 if (p.endsWith(".jar")) {
                     try (ZipFile z = new ZipFile(f)) {
@@ -63,7 +64,6 @@ public class KotlinRunner {
 
             List<String> a = new ArrayList<>();
             a.add(src.getAbsolutePath());
-            if (gen.isDirectory()) a.add(gen.getAbsolutePath());
             Collections.addAll(a,
                     "-kotlin-home", home.getAbsolutePath(),
                     "-Xintellij-plugin-root=" + jar.getAbsolutePath(),
@@ -71,7 +71,14 @@ public class KotlinRunner {
                     "-classpath", cleanCp,
                     "-no-jdk", "-no-stdlib", "-no-reflect",
                     "-jvm-target", "1.8",
-                    "-Xextended-compiler-checks");
+                    "-Xskip-metadata-version-check");
+
+            diag.append("\nKOTLIN args: ");
+            for (int i = 0; i < a.size(); i++) {
+                if ("-classpath".equals(a.get(i))) { i++; continue; }
+                diag.append(a.get(i)).append(' ');
+            }
+            diag.append("\nKOTLIN classpath entries: ").append(cpSet.size());
 
             System.setProperty("java.awt.headless", "true");
             System.setProperty("kotlin.environment.keepalive", "true");
