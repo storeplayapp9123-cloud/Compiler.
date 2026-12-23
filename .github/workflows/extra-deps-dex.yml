@@ -4,7 +4,7 @@ on:
     inputs:
       kotlin_version:
         description: "Kotlin version (apne kotlin-compiler.jar wali jaisi)"
-        default: "13.0"
+        default: "1.7.10"
 
 permissions:
   contents: write
