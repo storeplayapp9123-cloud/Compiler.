@@ -5,7 +5,6 @@ import dalvik.system.DexClassLoader;
 import java.io.*;
 import java.lang.reflect.Method;
 import java.util.*;
-import java.util.zip.ZipFile;
 
 public class KotlinRunner {
 
@@ -19,8 +18,7 @@ public class KotlinRunner {
     }
 
     public static String compile(Context ctx, File src, File out, String cp) {
-        StringBuilder diag = new StringBuilder();
-        diag.append("BUILD v2\n");
+        StringBuilder diag = new StringBuilder("BUILD v4\n");
         try {
             File home = new File(ctx.getCodeCacheDir(), "kotlin-home");
             File lib = new File(home, "lib");
@@ -28,12 +26,22 @@ public class KotlinRunner {
 
             File jar = asset(ctx, "kotlin-compiler.jar",
                     new File(ctx.getCodeCacheDir(), "kotlin-compiler.jar"));
-            File stdlib = asset(ctx, "kotlin-stdlib.jar",
-                    new File(lib, "kotlin-stdlib.jar"));
+            File stdlib = asset(ctx, "kotlin-stdlib.jar", new File(lib, "kotlin-stdlib.jar"));
             new File(lib, "kotlin-reflect.jar").createNewFile();
             new File(lib, "kotlin-script-runtime.jar").createNewFile();
-
             out.mkdirs();
+
+            // Compiler ko chalne ke liye extra dex jar (annotations, trove4j, ...)
+            String dexPath = jar.getAbsolutePath();
+            try {
+                File extra = asset(ctx, "extra-deps-dex.jar",
+                        new File(ctx.getCodeCacheDir(), "extra-deps-dex.jar"));
+                dexPath += File.pathSeparator + extra.getAbsolutePath();
+            } catch (Throwable e) {
+                diag.append("WARNING: extra-deps-dex.jar assets/kotlin mein nahi mili: ")
+                    .append(e).append('\n');
+            }
+            diag.append("DEX PATH: ").append(dexPath).append('\n');
 
             LinkedHashSet<String> cpSet = new LinkedHashSet<>();
             for (String p : cp.split(File.pathSeparator)) {
@@ -41,26 +49,6 @@ public class KotlinRunner {
             }
             cpSet.add(stdlib.getAbsolutePath());
             String cleanCp = String.join(File.pathSeparator, cpSet);
-
-            boolean hasObject = false;
-            for (String p : cpSet) {
-                File f = new File(p);
-                String label = f.getParentFile() != null
-                        ? f.getParentFile().getName() + "/" + f.getName() : f.getName();
-                diag.append("\n  ").append(label)
-                        .append(" (").append(f.length()).append(" bytes)");
-                if (p.endsWith(".jar")) {
-                    try (ZipFile z = new ZipFile(f)) {
-                        if (z.getEntry("java/lang/Object.class") != null) {
-                            hasObject = true;
-                            diag.append("  <- has java.lang.Object");
-                        }
-                    } catch (Throwable ignore) {
-                        diag.append("  <- cannot open as zip");
-                    }
-                }
-            }
-            diag.append("\nObject found in classpath: ").append(hasObject);
 
             List<String> a = new ArrayList<>();
             a.add(src.getAbsolutePath());
@@ -73,31 +61,24 @@ public class KotlinRunner {
                     "-jvm-target", "1.8",
                     "-Xskip-metadata-version-check");
 
-            diag.append("\nKOTLIN args: ");
-            for (int i = 0; i < a.size(); i++) {
-                if ("-classpath".equals(a.get(i))) { i++; continue; }
-                diag.append(a.get(i)).append(' ');
-            }
-            diag.append("\nKOTLIN classpath entries: ").append(cpSet.size());
-
             System.setProperty("java.awt.headless", "true");
             System.setProperty("kotlin.environment.keepalive", "true");
 
-            ClassLoader loader = new DexClassLoader(jar.getAbsolutePath(),
+            ClassLoader loader = new DexClassLoader(dexPath,
                     ctx.getCodeCacheDir().getAbsolutePath(), null,
                     Context.class.getClassLoader());
             Class<?> c = loader.loadClass("org.jetbrains.kotlin.cli.jvm.K2JVMCompiler");
-            Object compiler = c.getDeclaredConstructor().newInstance();
-            Method exec = c.getMethod("exec", PrintStream.class, String[].class);
+            final Object compiler = c.getDeclaredConstructor().newInstance();
+            final Method exec = c.getMethod("exec", PrintStream.class, String[].class);
 
             ByteArrayOutputStream log = new ByteArrayOutputStream();
-            PrintStream ps = new PrintStream(log, true, "UTF-8");
-            String[] result = new String[1];
+            final PrintStream ps = new PrintStream(log, true, "UTF-8");
+            final String[] result = new String[1];
+            final String[] argv = a.toArray(new String[0]);
 
             Thread t = new Thread(null, () -> {
                 try {
-                    result[0] = String.valueOf(
-                            exec.invoke(compiler, ps, (Object) a.toArray(new String[0])));
+                    result[0] = String.valueOf(exec.invoke(compiler, ps, (Object) argv));
                 } catch (Throwable e) {
                     Throwable r = e.getCause() != null ? e.getCause() : e;
                     StringWriter sw = new StringWriter();
@@ -112,11 +93,11 @@ public class KotlinRunner {
             return "OK".equals(result[0])
                     ? "OK"
                     : "ERROR: Kotlin: " + result[0] + "\n" + log.toString("UTF-8")
-                      + "\n--- DEBUG ---\nClasspath:" + diag;
+                      + "\n--- DEBUG ---\n" + diag;
         } catch (Throwable e) {
             StringWriter sw = new StringWriter();
             e.printStackTrace(new PrintWriter(sw));
-            return "ERROR: Kotlin: " + sw + "\n--- DEBUG ---\nClasspath:" + diag;
+            return "ERROR: Kotlin: " + sw + "\n--- DEBUG ---\n" + diag;
         }
     }
 
