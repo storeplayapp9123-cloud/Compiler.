@@ -130,6 +130,15 @@ public class AaptRunner {
             String linkErr = exec(link, build, libPath);
             if (linkErr != null) return "ERROR: aapt2 link failed\n" + linkErr;
 
+            // ---- AAB ke liye proto wali copy ----
+            File protoApk = new File(build, "base-proto.apk");
+            List<String> proto = new ArrayList<>(link);
+            proto.set(proto.indexOf("-o") + 1, protoApk.getAbsolutePath());
+            proto.add(2, "--proto-format");
+
+            String protoErr = exec(proto, build, libPath);
+            if (protoErr != null) return "ERROR: aapt2 proto link failed\n" + protoErr;
+
             return "OK: base.apk created (" + baseApk.length() + " bytes, "
                     + libZips.size() + " androidx res libs)";
         } catch (Throwable e) {
