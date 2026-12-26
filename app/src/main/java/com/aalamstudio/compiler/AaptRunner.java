@@ -48,7 +48,10 @@ public class AaptRunner {
             String libPath = compat.getAbsolutePath() + ":" + nativeDir.getAbsolutePath();
 
             File androidJar = new File(ctx.getFilesDir(), "android.jar");
-            if (!androidJar.exists() || androidJar.length() == 0) {
+            // app update hui ho to naya android.jar copy karo
+            long updated = new File(ctx.getApplicationInfo().sourceDir).lastModified();
+            if (!androidJar.exists() || androidJar.length() == 0
+                    || androidJar.lastModified() < updated) {
                 copyAsset(ctx, "android.jar", androidJar);
             }
 
@@ -113,7 +116,7 @@ public class AaptRunner {
                     "--manifest", manifest.getAbsolutePath(),
                     "--java", gen.getAbsolutePath(),
                     "--min-sdk-version", "24",
-                    "--target-sdk-version", "34",
+                    "--target-sdk-version", targetApi(ctx),
                     // manifest mein na ho to yahi lagega (AAB ke liye zaroori)
                     "--version-code", "1",
                     "--version-name", "1.0",
@@ -146,6 +149,16 @@ public class AaptRunner {
                     + libZips.size() + " androidx res libs)";
         } catch (Throwable e) {
             return "ERROR: " + e;
+        }
+    }
+
+    /** android.jar wali API; workflow assets/api.txt mein likhta hai. */
+    private static String targetApi(Context ctx) {
+        try (BufferedReader r = new BufferedReader(
+                new InputStreamReader(ctx.getAssets().open("api.txt")))) {
+            return String.valueOf(Integer.parseInt(r.readLine().trim()));
+        } catch (Exception e) {
+            return "36";
         }
     }
 
