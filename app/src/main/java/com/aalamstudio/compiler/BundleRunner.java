@@ -6,6 +6,7 @@ import java.io.*;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.zip.*;
 
 public class BundleRunner {
 
@@ -16,14 +17,24 @@ public class BundleRunner {
             File protoApk = new File(build, "base-proto.apk");
             if (!protoApk.exists()) return "ERROR: base-proto.apk nahi mili";
 
+            // dex seedha bani hui APK se nikalo (app + androidx, sab)
+            File apk = new File(String.valueOf(FinishRunner.lastApk));
+            if (!apk.isFile()) return "ERROR: APK nahi mili: " + apk;
             List<File> dex = new ArrayList<>();
-            File[] kids = build.listFiles();
-            if (kids != null) {
-                for (File k : kids) {
-                    if (k.getName().matches("classes\\d*\\.dex")) dex.add(k);
+            try (ZipFile zip = new ZipFile(apk)) {
+                for (ZipEntry e : Collections.list(zip.entries())) {
+                    if (!e.getName().matches("classes\\d*\\.dex")) continue;
+                    File f = new File(build, e.getName());
+                    try (InputStream in = zip.getInputStream(e);
+                         OutputStream o = new FileOutputStream(f)) {
+                        byte[] buf = new byte[65536];
+                        int r;
+                        while ((r = in.read(buf)) > 0) o.write(buf, 0, r);
+                    }
+                    dex.add(f);
                 }
             }
-            if (dex.isEmpty()) return "ERROR: build folder mein classes.dex nahi mili";
+            if (dex.isEmpty()) return "ERROR: APK ke andar classes.dex nahi mili";
 
             File baseZip = new File(build, "base.zip");
             AabBuilder.makeModule(protoApk, dex, baseZip);
