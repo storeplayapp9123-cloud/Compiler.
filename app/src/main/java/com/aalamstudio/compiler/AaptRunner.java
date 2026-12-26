@@ -114,6 +114,9 @@ public class AaptRunner {
                     "--java", gen.getAbsolutePath(),
                     "--min-sdk-version", "24",
                     "--target-sdk-version", "34",
+                    // manifest mein na ho to yahi lagega (AAB ke liye zaroori)
+                    "--version-code", "1",
+                    "--version-name", "1.0",
                     "--auto-add-overlay"));
             if (!extraPkgs.isEmpty()) {
                 link.add("--extra-packages");
