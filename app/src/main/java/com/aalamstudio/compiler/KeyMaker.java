@@ -8,7 +8,9 @@ import java.math.BigInteger;
 import java.security.*;
 import java.security.cert.*;
 import java.util.*;
+import java.util.zip.*;
 
+/** Apni alag upload key banata hai aur AAB sign karta hai. */
 public class KeyMaker {
 
     public static void signAab(Context ctx, File aab) throws Exception {
@@ -52,6 +54,43 @@ public class KeyMaker {
                 .build()
                 .sign();
         if (!aab.delete() || !tmp.renameTo(aab)) throw new IOException("AAB save nahi hui");
+    }
+
+    /** Zip mein upload.p12 aur password.txt. */
+    public static void backup(Context ctx, OutputStream out) throws IOException {
+        File file = new File(ctx.getFilesDir(), "upload.p12");
+        if (!file.exists()) throw new IOException("Key abhi bani nahi, pehle ek AAB banao");
+        String pass = ctx.getSharedPreferences("keys", Context.MODE_PRIVATE).getString("pass", "");
+        try (ZipOutputStream z = new ZipOutputStream(out)) {
+            z.putNextEntry(new ZipEntry("upload.p12"));
+            z.write(java.nio.file.Files.readAllBytes(file.toPath()));
+            z.putNextEntry(new ZipEntry("password.txt"));
+            z.write(pass.getBytes("UTF-8"));
+        }
+    }
+
+    public static void restore(Context ctx, InputStream in) throws Exception {
+        byte[] key = null;
+        String pass = null;
+        try (ZipInputStream z = new ZipInputStream(in)) {
+            ZipEntry e;
+            byte[] buf = new byte[4096];
+            while ((e = z.getNextEntry()) != null) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                for (int r; (r = z.read(buf)) > 0; ) b.write(buf, 0, r);
+                if (e.getName().equals("upload.p12")) key = b.toByteArray();
+                if (e.getName().equals("password.txt")) pass = b.toString("UTF-8");
+            }
+        }
+        if (key == null || pass == null) throw new IOException("Ye key backup file nahi hai");
+        // pehle check karo ki password sahi hai
+        KeyStore.getInstance("PKCS12").load(new ByteArrayInputStream(key), pass.toCharArray());
+        if (!ctx.getSharedPreferences("keys", Context.MODE_PRIVATE)
+                .edit().putString("pass", pass).commit())
+            throw new IOException("password save nahi hua");
+        try (OutputStream o = new FileOutputStream(new File(ctx.getFilesDir(), "upload.p12"))) {
+            o.write(key);
+        }
     }
 
     // self-signed certificate (2056 tak valid)
