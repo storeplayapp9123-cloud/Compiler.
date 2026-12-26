@@ -1,0 +1,33 @@
+name: Bundletool Jar Banao
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download aur dex karo
+        run: |
+          V=1.18.3
+          curl -fL -o /tmp/bt.jar https://github.com/google/bundletool/releases/download/$V/bundletool-all-$V.jar
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          mkdir -p app/src/main/assets/bundletool /tmp/res
+          OUT=$PWD/app/src/main/assets/bundletool/bundletool.jar
+          $BT/d8 --min-api 26 --output $OUT /tmp/bt.jar
+          unzip -q /tmp/bt.jar -d /tmp/res -x '*.class' 'META-INF/*.SF' 'META-INF/*.RSA'
+          (cd /tmp/res && zip -qr $OUT .)
+          ls -lh $OUT
+
+      - name: Repo mein save karo
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@github.com"
+          git add app/src/main/assets/bundletool/bundletool.jar
+          git commit -m "bundletool jar added"
+          git push
