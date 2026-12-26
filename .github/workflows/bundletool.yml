@@ -19,8 +19,10 @@ jobs:
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
           mkdir -p app/src/main/assets/bundletool /tmp/res
           OUT=$PWD/app/src/main/assets/bundletool/bundletool.jar
-          $BT/d8 --min-api 26 --output $OUT /tmp/bt.jar
-          unzip -q /tmp/bt.jar -d /tmp/res -x '*.class' 'META-INF/*.SF' 'META-INF/*.RSA'
+          cp /tmp/bt.jar /tmp/classes.jar
+          zip -qd /tmp/classes.jar '*.dex'
+          $BT/d8 --min-api 26 --output $OUT /tmp/classes.jar
+          unzip -q /tmp/bt.jar -d /tmp/res -x '*.class' '*.dex' 'META-INF/*.SF' 'META-INF/*.RSA'
           (cd /tmp/res && zip -qr $OUT .)
           ls -lh $OUT
 
