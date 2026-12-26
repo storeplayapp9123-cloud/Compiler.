@@ -15,6 +15,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -54,7 +55,7 @@ public class MainActivity extends Activity {
     private volatile boolean verified = false;
     private volatile boolean building = false;
     private volatile GamePrep.Info gameInfo;   // null = normal app, nahi to game
-    private File readyApk;
+    private File readyApk;                     // ready .apk ya .aab
 
     /** Screen ki width hamesha 1280dp (desktop jaisa). */
     @Override
@@ -138,7 +139,11 @@ public class MainActivity extends Activity {
         apkCard.setBackgroundColor(Color.WHITE);
         apkCard.setPadding(dp(14), dp(10), dp(14), dp(10));
         apkCard.setVisibility(View.GONE);
-        apkCard.setOnClickListener(v -> installApk());
+        apkCard.setOnClickListener(v -> {
+            // .aab install nahi hoti, sirf save hoti hai
+            if (readyApk != null && readyApk.getName().endsWith(".aab")) saveApkAs();
+            else installApk();
+        });
         apkCard.setOnLongClickListener(v -> {
             saveApkAs();
             return true;
@@ -151,7 +156,7 @@ public class MainActivity extends Activity {
         startBtn.setText("START");
         startBtn.setTextColor(Color.BLACK);
         startBtn.setBackgroundColor(GOLD);
-        startBtn.setOnClickListener(v -> startBuild());
+        startBtn.setOnClickListener(v -> chooseOutput());
         setStartEnabled(false);
         side.addView(startBtn, new LinearLayout.LayoutParams(-1, dp(52)));
 
@@ -167,6 +172,19 @@ public class MainActivity extends Activity {
         body.addView(scroll, new LinearLayout.LayoutParams(0, -1, 1f));
 
         setContentView(root);
+    }
+
+    /** START par drop-down: upar .aab, neeche .apk */
+    private void chooseOutput() {
+        if (!verified || building || lastAsc == null) return;
+        PopupMenu menu = new PopupMenu(this, startBtn);
+        menu.getMenu().add(0, 1, 0, ".aab");
+        menu.getMenu().add(0, 2, 1, ".apk");
+        menu.setOnMenuItemClickListener(item -> {
+            startBuild(item.getItemId() == 1);
+            return true;
+        });
+        menu.show();
     }
 
     @Override
@@ -308,7 +326,7 @@ public class MainActivity extends Activity {
 
     // ---------- build ----------
 
-    private void startBuild() {
+    private void startBuild(final boolean aab) {
         if (!verified || building || lastAsc == null) return;
         building = true;
         logView.setText("");
@@ -336,7 +354,8 @@ public class MainActivity extends Activity {
                 append(out);
 
                 if (FinishRunner.lastApk != null) {
-                    prepareApkCard();
+                    if (aab) buildAab(work);
+                    else prepareApkCard();
                 }
             } catch (Exception e) {
                 append("ERROR: " + e);
@@ -351,13 +370,35 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    /** APK build ke baad usi build folder se .aab banao. */
+    private void buildAab(File work) {
+        File proto = findFile(work, "base-proto.apk", 8);
+        if (proto == null) {
+            append("ERROR: base-proto.apk nahi mili");
+            return;
+        }
+        append("AAB ban rahi hai...");
+        File projectDir = proto.getParentFile().getParentFile();
+        String res = BundleRunner.run(this, projectDir.getAbsolutePath());
+        append(res);
+        if (res.startsWith("OK")) {
+            showCard(new File(proto.getParentFile(), "app-unsigned.aab"), ".aab",
+                    "Tap: Save   •   (unsigned)");
+        }
+    }
+
     /** Compile hui APK ko cache me copy karke START ke upar card dikhao. */
     private void prepareApkCard() {
+        showCard(new File(String.valueOf(FinishRunner.lastApk)), ".apk",
+                "Tap: Install   •   Long press: Save");
+    }
+
+    private void showCard(File src, String ext, String hint) {
         try {
-            File src = new File(String.valueOf(FinishRunner.lastApk));
             String name = String.valueOf(FinishRunner.lastName);
-            if (name.isEmpty() || name.equals("null")) name = "app.apk";
-            if (!name.endsWith(".apk")) name += ".apk";
+            if (name.isEmpty() || name.equals("null")) name = "app";
+            if (name.endsWith(".apk")) name = name.substring(0, name.length() - 4);
+            name += ext;
 
             File dir = new File(getCacheDir(), "apk");
             deleteRecursive(dir);
@@ -372,13 +413,13 @@ public class MainActivity extends Activity {
             readyApk = dest;
 
             final String label = "📦 " + name + "  (" + (dest.length() / 1024) + " KB)"
-                    + "\nTap: Install   •   Long press: Save";
+                    + "\n" + hint;
             runOnUiThread(() -> {
                 apkCard.setText(label);
                 apkCard.setVisibility(View.VISIBLE);
             });
         } catch (Exception e) {
-            append("APK ready nahi hui: " + e);
+            append("File ready nahi hui: " + e);
         }
     }
 
@@ -409,7 +450,9 @@ public class MainActivity extends Activity {
         if (readyApk == null) return;
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
-        i.setType("application/vnd.android.package-archive");
+        i.setType(readyApk.getName().endsWith(".aab")
+                ? "application/octet-stream"
+                : "application/vnd.android.package-archive");
         i.putExtra(Intent.EXTRA_TITLE, readyApk.getName());
         startActivityForResult(i, SAVE_APK);
     }
