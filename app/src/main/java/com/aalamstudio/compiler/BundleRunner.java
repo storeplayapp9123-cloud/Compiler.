@@ -69,7 +69,9 @@ public class BundleRunner {
             Object cmd = builderType.getMethod("build").invoke(builder);
             command.getMethod("execute").invoke(cmd);
 
-            return "OK: app-unsigned.aab bani (" + aab.length() + " bytes)";
+            KeyMaker.signAab(ctx, aab);
+
+            return "OK: AAB bani aur sign hui (" + aab.length() + " bytes)";
         } catch (Throwable e) {
             StringWriter sw = new StringWriter();
             e.printStackTrace(new PrintWriter(sw));
