@@ -44,6 +44,8 @@ import java.util.zip.ZipInputStream;
 public class MainActivity extends Activity {
     private static final int SAVE_APK = 2;
     private static final int GOLD = Color.parseColor("#D4AF37");
+    private static final int BACKUP_KEY = 3;
+    private static final int RESTORE_KEY = 4;
     private static final String PENDING_NAME = "incoming.asc";
 
     private TextView logView;
@@ -160,6 +162,27 @@ public class MainActivity extends Activity {
         setStartEnabled(false);
         side.addView(startBtn, new LinearLayout.LayoutParams(-1, dp(52)));
 
+        Button backup = new Button(this);
+        backup.setText("KEY BACKUP");
+        backup.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/zip");
+            i.putExtra(Intent.EXTRA_TITLE, "aalam-key-backup.zip");
+            startActivityForResult(i, BACKUP_KEY);
+        });
+        side.addView(backup, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        Button restore = new Button(this);
+        restore.setText("KEY RESTORE");
+        restore.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            startActivityForResult(i, RESTORE_KEY);
+        });
+        side.addView(restore, new LinearLayout.LayoutParams(-1, dp(48)));
+
         // Right: build log
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.BLACK);
@@ -193,6 +216,24 @@ public class MainActivity extends Activity {
         if (requestCode == SAVE_APK && resultCode == RESULT_OK && data != null) {
             final Uri dest = data.getData();
             new Thread(() -> saveApk(dest)).start();
+        }
+        if ((requestCode == BACKUP_KEY || requestCode == RESTORE_KEY)
+                && resultCode == RESULT_OK && data != null) {
+            try {
+                if (requestCode == BACKUP_KEY) {
+                    try (OutputStream o = getContentResolver().openOutputStream(data.getData())) {
+                        KeyMaker.backup(this, o);
+                    }
+                    append("Key backup save ho gaya");
+                } else {
+                    try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+                        KeyMaker.restore(this, in);
+                    }
+                    append("Key restore ho gayi");
+                }
+            } catch (Exception e) {
+                append("Key ERROR: " + e.getMessage());
+            }
         }
     }
 
@@ -383,7 +424,7 @@ public class MainActivity extends Activity {
         append(res);
         if (res.startsWith("OK")) {
             showCard(new File(proto.getParentFile(), "app-unsigned.aab"), ".aab",
-                    "Tap: Save   •   (unsigned)");
+                    "Tap: Save   •   (signed)");
         }
     }
 
